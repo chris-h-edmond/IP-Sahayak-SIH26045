@@ -1,0 +1,39 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# Local model caches and generated artifacts
+.cache/
+models/
+data/processed/extracted_text/
+data/processed/ocr/
+data/processed/chunks/
+data/processed/evaluation/results/
+*.log
+
+# IDE and OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
