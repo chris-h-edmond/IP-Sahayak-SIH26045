@@ -16,5 +16,5 @@ def build_citations(items: list[tuple[DocumentChunk, Document, float]]) -> list[
         "chunk_id": str(chunk.id),
         "excerpt": chunk.text[:700],
         "similarity": round(float(score), 4),
-        "citation_status": "UNVERIFIED",
+        "citation_status": "VERIFIED" if document.review_status == "VERIFIED" else "UNVERIFIED",
     } for index, (chunk, document, score) in enumerate(items, 1)]

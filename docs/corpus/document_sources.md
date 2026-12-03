@@ -1,6 +1,6 @@
 # Document sources
 
-The canonical local corpus is the flat `data/raw/` directory (46 files as of the last audit). Preserve each PDF unchanged. Refer to `data/metadata/document_inventory.csv` for SHA-256, signature and current audit state and `data/processed/audit/corpus_gaps.md` for acquisition and duplicate review flags.
+The canonical local corpus is the flat `data/raw/` directory (47 files as of 30 November 2026, including WIPO's official 2020 IP overview). Preserve source PDFs unchanged. Refer to `data/metadata/document_inventory.csv` for SHA-256, signature and audit state and `data/processed/audit/corpus_gaps.md` for acquisition, current-version and duplicate review flags.
 
 Official source collections include:
 

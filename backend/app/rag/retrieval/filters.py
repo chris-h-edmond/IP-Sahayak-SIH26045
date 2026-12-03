@@ -1,4 +1,4 @@
-from sqlalchemy import Select
+from sqlalchemy import Select, or_
 from app.db.models import Document
 
 
@@ -7,5 +7,9 @@ def apply_jurisdiction_filter(statement: Select, jurisdiction: str) -> Select:
     if value == "AUTO":
         return statement
     if value == "INTERNATIONAL":
-        return statement.where(Document.jurisdiction == "INTERNATIONAL")
-    return statement.where(Document.jurisdiction == "INDIA")
+        target = "INTERNATIONAL"
+    else:
+        target = "INDIA"
+    # Keep unknown-jurisdiction candidates visible for retrieval; evidence
+    # verification still prevents them from supporting a legal conclusion.
+    return statement.where(or_(Document.jurisdiction == target, Document.jurisdiction == "UNKNOWN"))

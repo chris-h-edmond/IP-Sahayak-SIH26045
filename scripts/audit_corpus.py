@@ -54,6 +54,15 @@ audit_rows: list[dict[str, object]] = []
 hashes: dict[str, list[str]] = defaultdict(list)
 texts: dict[str, str] = {}
 metadata_rows: list[dict[str, str]] = []
+metadata_path = METADATA_DIR / "metadata.csv"
+existing_metadata: dict[str, dict[str, str]] = {}
+if metadata_path.exists():
+    with metadata_path.open(encoding="utf-8-sig", newline="") as stream:
+        existing_metadata = {
+            row["file_name"]: row
+            for row in csv.DictReader(stream)
+            if row.get("file_name")
+        }
 
 for path in pdfs:
     digest = sha256(path)
@@ -94,18 +103,19 @@ for path in pdfs:
         row["error"] = error or "Install PyMuPDF to inspect text and OCR needs"
     audit_rows.append(row)
     metadata_rows.append({
+        **existing_metadata.get(path.name, {}),
         "document_id": f"DOC-{len(metadata_rows) + 1:03d}",
         "file_name": path.name,
-        "language": "",
-        "jurisdiction": "",
-        "authority": "",
-        "document_type": "",
-        "version_date": "",
-        "effective_date": "",
-        "source_url": "",
-        "amendment_status": "",
-        "review_status": "PENDING_VERIFICATION",
-        "notes": "Populate from title page, Gazette notification, and official source; do not infer dates.",
+        "language": existing_metadata.get(path.name, {}).get("language", ""),
+        "jurisdiction": existing_metadata.get(path.name, {}).get("jurisdiction", ""),
+        "authority": existing_metadata.get(path.name, {}).get("authority", ""),
+        "document_type": existing_metadata.get(path.name, {}).get("document_type", ""),
+        "version_date": existing_metadata.get(path.name, {}).get("version_date", ""),
+        "effective_date": existing_metadata.get(path.name, {}).get("effective_date", ""),
+        "source_url": existing_metadata.get(path.name, {}).get("source_url", ""),
+        "amendment_status": existing_metadata.get(path.name, {}).get("amendment_status", ""),
+        "review_status": existing_metadata.get(path.name, {}).get("review_status", "PENDING_VERIFICATION"),
+        "notes": existing_metadata.get(path.name, {}).get("notes", "Populate from title page, Gazette notification, and official source; do not infer dates."),
     })
 
 def write_csv(path: Path, rows: list[dict[str, object]], fields: list[str]) -> None:

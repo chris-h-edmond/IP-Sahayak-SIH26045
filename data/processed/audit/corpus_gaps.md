@@ -33,9 +33,20 @@ The second pair has filenames that imply different instruments despite identical
 
 `WIPO_Treaty_Genetic_Resources_Traditional_Knowledge_2024.pdf` failed `pdfinfo` with syntax errors beginning near byte 45 (the parser reports a non-PDF header). Treat this file as `ERROR` and replace it with a valid official document after checking the source URL. The original is untouched.
 
-## Tool limitation
+## New verified general-IP source
 
-45 of 46 files opened in bundled Poppler `pdfinfo`, and page counts were recorded for those 45. One file failed as described above. PyMuPDF could not be installed because PyPI was unreachable. Therefore text extraction, OCR need, Devanagari quality, low-text pages, and overlap scores remain pending. Run `python -m pip install pymupdf`, then `python scripts/audit_corpus.py` to complete those fields and reports.
+`WIPO_What_is_Intellectual_Property_2020.pdf` was added from WIPO's official publication page. It directly defines IP as creations of the mind and introduces the main IP types. Its metadata is marked `VERIFIED`; the title, publication year, scope and source URL were checked against WIPO's publication record.
+
+## Patent Act currentness
+
+The local `Patents Act, 1970.pdf` is an official-source document, as confirmed by the project owner, but it predates the India Code consolidation dated 5 May 2026, which includes the Jan Vishwas (Amendment of Provisions) Act, 2026. Treat it as historical when a question asks for the current post-2026 law. Download attempts against India Code timed out in this environment.
+
+## Processing update (30 November 2026)
+
+- Tesseract 5 English and Hindi models are installed locally. PyMuPDF OCR has indexed the previously skipped sources; 5 documents remain partial, with unreadable page numbers recorded in the index. See `docs/corpus/corpus_status.md` for the current list and counts.
+- The local index now contains 42 documents and 7,881 chunks in PostgreSQL/pgvector. The project owner confirmed the remaining 41 indexed documents were downloaded from official sources and their contents are verified; this basis is recorded in `data/metadata/metadata.csv` and the database. This source signoff does not turn a historical consolidation into the latest version.
+- Download attempts for the three missing FSSAI PDFs listed above returned HTTP 502 from the official host in this environment. They remain documented gaps and were not replaced with extracted web text or unofficial copies.
+- The PyMuPDF audit still reports 47 Raw files, 44 with selectable text, 13 with at least one low-text page, and 3 with no selectable text before OCR. The audit script preserves existing metadata values.
 
 Official reference pages checked:
 

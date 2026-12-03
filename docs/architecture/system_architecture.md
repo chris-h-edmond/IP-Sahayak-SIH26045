@@ -10,13 +10,13 @@ FastAPI v1 ── application services ── PostgreSQL (app / rag / evaluation
           ├─ query understanding            ├─ pgvector embeddings and source relationships
           ├─ hybrid retrieval               ├─ conversations and messages
           ├─ evidence validation            └─ evaluation records
-          ├─ Gemini generation
+          ├─ Groq generation (provider is configurable)
           └─ chunk-derived citations
 
 data/raw ──> inspect/extract/OCR ──> clean/section chunk ──> embeddings/index
 ```
 
-The browser never connects to PostgreSQL or Gemini. API routes validate inputs and delegate to application services. Chat and formulation share the same RAG retrieval, evidence and citation infrastructure. Recent conversation turns can disambiguate follow-up questions but are never treated as legal evidence. Expensive embedding and LLM providers are cached and initialized lazily. Source files remain in root `data/raw`; generated text and indexes are derived artifacts.
+The browser never connects to PostgreSQL or the LLM provider. API routes validate inputs and delegate to application services. Chat and formulation share the same RAG retrieval, evidence and citation infrastructure. Recent conversation turns can disambiguate follow-up questions but are never treated as legal evidence. Expensive embedding and LLM providers are cached and initialized lazily. Source files remain in root `data/raw`; generated text and indexes are derived artifacts.
 
 The current implementation has a synchronous SQLAlchemy session and sync endpoints. This is suitable for a small local MVP; production load and asynchronous I/O have not been measured.
 
@@ -26,4 +26,4 @@ The current implementation has a synchronous SQLAlchemy session and sync endpoin
 - Only database chunk metadata can populate citations.
 - A source with a non-verified review status causes `UNVERIFIED_SOURCE` abstention.
 - Citation markers are checked against the retrieved set. A human must still verify claim-to-citation correctness; metadata status is not proof that a legal claim is correct.
-- Gemini and local embedding model access require external credentials/downloads and are not enabled in this environment.
+- Groq generation uses the backend-only `GROQ_API_KEY`; local embedding model access requires model downloads.

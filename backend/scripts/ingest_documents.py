@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import argparse
 from collections import defaultdict
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from app.db.models import Document, DocumentChunk, DocumentVersion, Embedding, I
 from app.rag.embeddings.multilingual import get_embedding_provider
 from app.rag.ingestion.duplicate_detector import exact_duplicate_groups
 from app.rag.ingestion.metadata_extractor import load_metadata
-from app.rag.ingestion.metadata_validator import validate_metadata
+from app.rag.ingestion.metadata_validator import resolve_review_status, validate_metadata
 from app.rag.ingestion.pipeline import prepare_document
 from app.rag.ingestion.scanner import scan_pdfs
 
@@ -22,11 +23,11 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger("ingest")
 
 
-def run() -> dict[str, int]:
+def run(*, retry_partial: bool = False) -> dict[str, int]:
     raw_dir = settings.data_dir / "raw"
     metadata = load_metadata(settings.data_dir / "metadata" / "metadata.csv")
     files = scan_pdfs(raw_dir)
-    duplicate_paths = {item.path for group in exact_duplicate_groups(files) for item in group[1:]}
+    duplicate_paths = {item.path for group in exact_duplicate_groups(files) for item in group}
     counters: defaultdict[str, int] = defaultdict(int)
     db = SessionLocal()
     try:
@@ -39,22 +40,49 @@ def run() -> dict[str, int]:
                 continue
             if path in duplicate_paths:
                 canonical = db.scalar(select(Document).where(Document.sha256 == item.sha256))
-                if canonical:
+                if canonical and canonical.file_name != path.name:
                     db.add(SourceRelationship(document_id=canonical.id, related_file_name=path.name, relationship_type="EXACT_DUPLICATE", review_status="PENDING_REVIEW", notes="SHA-256 matched; confirm title and source provenance before choosing canonical metadata."))
                     db.commit()
-                _log(db, path.name, item.sha256, "EXACT_DUPLICATE", "Not embedded twice; source relationship awaits review")
+                _log(db, path.name, item.sha256, "EXACT_DUPLICATE", "Quarantined from ingestion until duplicate identity and canonical metadata are reviewed")
                 counters["duplicate"] += 1
                 continue
             existing = db.scalar(select(Document).where(Document.sha256 == item.sha256))
             if existing:
-                if existing.file_name != path.name:
-                    db.add(SourceRelationship(document_id=existing.id, related_file_name=path.name, relationship_type="EXACT_DUPLICATE", review_status="PENDING_REVIEW", notes="SHA-256 matched an already indexed source."))
-                    db.commit()
-                counters["unchanged"] += 1
-                continue
+                is_partial = bool((existing.metadata_json or {}).get("partial_extraction"))
+                if retry_partial and is_partial:
+                    logger.info("retrying partial extraction for %s", path.name)
+                else:
+                    if existing.file_name != path.name:
+                        db.add(SourceRelationship(document_id=existing.id, related_file_name=path.name, relationship_type="EXACT_DUPLICATE", review_status="PENDING_REVIEW", notes="SHA-256 matched an already indexed source."))
+                        db.commit()
+                    _log(db, path.name, item.sha256, "UNCHANGED", "Content hash already indexed; no re-embedding required")
+                    counters["unchanged"] += 1
+                    continue
             try:
-                prepared = prepare_document(path, provider.count_passage_tokens, settings.data_dir / "processed" / "ocr")
+                prepared = prepare_document(
+                    path,
+                    provider.count_passage_tokens,
+                    settings.data_dir / "processed" / "ocr",
+                    tessdata_dir=settings.tesseract_tessdata_dir,
+                    ocr_languages=(
+                        "eng+hin"
+                        if (settings.tesseract_tessdata_dir / "hin.traineddata").exists()
+                        and any(term in path.name.casefold() for term in ("hindi", "aahara"))
+                        else "eng"
+                    ),
+                )
                 full_text = "\n".join(text for _, text in prepared.pages)
+                # A short, extractable first page is often only a cover/title page.
+                # It can be retained without blocking otherwise complete document text.
+                unresolved_ocr_pages = [
+                    page_number
+                    for page_number in prepared.ocr_required_pages
+                    if not (
+                        page_number == 1
+                        and prepared.pages
+                        and prepared.pages[0][1].strip()
+                    )
+                ]
                 if not full_text.strip():
                     _log(db, path.name, item.sha256, "OCR_REQUIRED", "No selectable text extracted; run OCR on a copy")
                     counters["ocr_required"] += 1
@@ -63,7 +91,7 @@ def run() -> dict[str, int]:
                 lang = prepared.language
                 source = metadata.get(path.name, {})
                 missing_metadata = validate_metadata(source)
-                review_status = (source.get("review_status") or "UNVERIFIED") if not missing_metadata else "UNVERIFIED"
+                review_status = resolve_review_status(source, missing_metadata) or "UNVERIFIED"
                 same_file = db.scalar(select(Document).where(Document.file_name == path.name))
                 doc_chunks = prepared.chunks
                 if not doc_chunks:
@@ -89,15 +117,23 @@ def run() -> dict[str, int]:
                 document.source_url = source.get("source_url") or None
                 document.amendment_status = source.get("amendment_status") or None
                 document.review_status = review_status
-                document.metadata_json = {"metadata_row": source, "metadata_missing_fields": missing_metadata, "feature_review": "PENDING_CONTENT_VERIFICATION", "ocr_required_pages": prepared.ocr_required_pages, "ocr_completed": prepared.ocr_completed}
-                document.versions.append(DocumentVersion(
-                    sha256=item.sha256,
-                    version_date=source.get("version_date") or None,
-                    effective_date=source.get("effective_date") or None,
-                    amendment_status=source.get("amendment_status") or None,
-                    review_status=review_status,
-                    source_url=source.get("source_url") or None,
-                ))
+                document.metadata_json = {
+                    "metadata_row": source,
+                    "metadata_missing_fields": missing_metadata,
+                    "feature_review": "PENDING_CONTENT_VERIFICATION",
+                    "ocr_required_pages": unresolved_ocr_pages,
+                    "ocr_completed": prepared.ocr_completed,
+                    "partial_extraction": bool(unresolved_ocr_pages),
+                }
+                if not existing:
+                    document.versions.append(DocumentVersion(
+                        sha256=item.sha256,
+                        version_date=source.get("version_date") or None,
+                        effective_date=source.get("effective_date") or None,
+                        amendment_status=source.get("amendment_status") or None,
+                        review_status=review_status,
+                        source_url=source.get("source_url") or None,
+                    ))
                 document.chunks = [DocumentChunk(
                     chunk_index=chunk.chunk_index,
                     text=chunk.text,
@@ -112,9 +148,10 @@ def run() -> dict[str, int]:
                 ) for chunk, vector in zip(doc_chunks, vectors)]
                 db.add(document)
                 db.flush()
-                _log(db, path.name, item.sha256, "INDEXED", json.dumps({"pages": page_count, "chunks": len(doc_chunks), "language": lang, "review_status": review_status, "ocr_completed": prepared.ocr_completed, "ocr_required_pages": prepared.ocr_required_pages}))
+                status = "INDEXED_PARTIAL" if unresolved_ocr_pages else "INDEXED"
+                _log(db, path.name, item.sha256, status, json.dumps({"pages": page_count, "chunks": len(doc_chunks), "language": lang, "review_status": review_status, "ocr_completed": prepared.ocr_completed, "ocr_required_pages": unresolved_ocr_pages}))
                 db.commit()
-                counters["indexed"] += 1
+                counters["indexed_partial" if unresolved_ocr_pages else "indexed"] += 1
                 logger.info("indexed %s (%d chunks)", path.name, len(doc_chunks))
             except Exception as exc:
                 db.rollback()
@@ -133,4 +170,6 @@ def _log(db, name: str, digest: str, status: str, detail: str) -> None:
 
 
 if __name__ == "__main__":
-    print(json.dumps(run(), indent=2))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--retry-partial", action="store_true", help="Re-run OCR/indexing for documents previously stored with incomplete page extraction")
+    print(json.dumps(run(retry_partial=parser.parse_args().retry_partial), indent=2))

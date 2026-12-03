@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowUp, BookOpen, Check, ChevronDown, ExternalLink, Globe2, Languages, Leaf, LoaderCircle, Plus, ShieldAlert, Sparkles } from "lucide-react";
 import { api } from "@/services/api";
 import type { Citation, ChatResponse, Jurisdiction, Language } from "@/types/api";
@@ -18,21 +19,25 @@ function AnswerTurn({ question, response }: { question: string; response: ChatRe
 }
 
 export default function ChatPage() {
-  const [question, setQuestion] = useState("");
+  return <Suspense fallback={<div className="dashboard-content">Loading conversation…</div>}><ChatExperience /></Suspense>;
+}
+
+function ChatExperience() {
+  const searchParams = useSearchParams();
+  const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction>("AUTO");
   const [language, setLanguage] = useState<Language>("AUTO");
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return searchParams.get("conversation");
+    return searchParams.get("conversation") || window.sessionStorage.getItem("ipsakti-conversation");
+  });
   const [turns, setTurns] = useState<Array<{ question: string; response: ChatResponse }>>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    const q = url.searchParams.get("q");
-    if (q) setQuestion(q);
-    const saved = url.searchParams.get("conversation") || window.sessionStorage.getItem("ipsakti-conversation");
+    const saved = searchParams.get("conversation") || window.sessionStorage.getItem("ipsakti-conversation");
     if (saved) {
-      setConversationId(saved);
       void api.conversation(saved).then(data => {
         let pending: string | null = null;
         const restored: Array<{ question: string; response: ChatResponse }> = [];
@@ -46,7 +51,7 @@ export default function ChatPage() {
         setTurns(restored);
       }).catch(() => setError("This saved conversation could not be loaded."));
     }
-  }, []);
+  }, [searchParams]);
 
   async function send(event?: FormEvent, override?: string) {
     event?.preventDefault();

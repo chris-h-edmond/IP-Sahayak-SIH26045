@@ -66,6 +66,26 @@ def chunk_pages(
             tail.insert(0, word)
         return " ".join(tail)
 
+    def split_long_word(word: str) -> list[str]:
+        """Split OCR runs with no whitespace so the embedding model cannot truncate them."""
+        fragments: list[str] = []
+        remaining = word
+        while remaining:
+            low, high = 1, len(remaining)
+            best = 0
+            while low <= high:
+                middle = (low + high) // 2
+                if (count("passage: " + remaining[:middle]) if token_counter else count(remaining[:middle])) <= max_tokens:
+                    best = middle
+                    low = middle + 1
+                else:
+                    high = middle - 1
+            if best == 0:
+                raise ValueError("A single character exceeds the configured chunk maximum")
+            fragments.append(remaining[:best])
+            remaining = remaining[best:]
+        return fragments
+
     def add_piece(piece: str, page_number: int) -> None:
         nonlocal pending, overlap_only
         piece = piece.strip()
@@ -81,6 +101,9 @@ def chunk_pages(
             else:
                 previous, _, _ = flush()
                 overlap = tail_overlap(previous)
+                overlap_candidate = "\n\n".join(part for part in (overlap, piece) if part)
+                if overlap and (count("passage: " + overlap_candidate) if token_counter else count(overlap_candidate)) > max_tokens:
+                    overlap = ""
                 if overlap:
                     pending.append((overlap, page_number))
                     overlap_only = True
@@ -97,6 +120,12 @@ def chunk_pages(
                 else:
                     words: list[str] = []
                     for word in sentence.split():
+                        if (count("passage: " + word) if token_counter else count(word)) > max_tokens:
+                            if words:
+                                atoms.append(" ".join(words))
+                                words = []
+                            atoms.extend(split_long_word(word))
+                            continue
                         proposal = " ".join([*words, word])
                         proposal_count = count("passage: " + proposal) if token_counter else count(proposal)
                         if words and proposal_count > max_tokens:

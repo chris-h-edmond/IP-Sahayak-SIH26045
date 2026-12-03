@@ -1,4 +1,3 @@
-from functools import lru_cache
 from google import genai
 
 from app.core.config import settings
@@ -16,8 +15,3 @@ class GeminiProvider(LLMProvider):
         if not response.text:
             raise RuntimeError("Gemini returned an empty response")
         return response.text.strip()
-
-
-@lru_cache
-def get_llm_provider() -> GeminiProvider:
-    return GeminiProvider()

@@ -1,7 +1,9 @@
 import unittest
+from unittest.mock import patch
 
 from app.api.v1.health import health, models_status
 from app.main import app
+from app.core.config import settings
 
 
 class ApiSurfaceTests(unittest.TestCase):
@@ -16,7 +18,8 @@ class ApiSurfaceTests(unittest.TestCase):
         self.assertIn("HINDI", schema["Language"]["enum"])
 
     def test_health_reports_database_unavailable_without_crashing(self):
-        result = health()
+        with patch("app.api.v1.health.engine", None):
+            result = health()
         self.assertEqual(result["database"], "unavailable")
         self.assertEqual(result["status"], "degraded")
 
@@ -24,6 +27,10 @@ class ApiSurfaceTests(unittest.TestCase):
         result = models_status()
         self.assertNotIn("gemini_api_key", result)
         self.assertNotIn("api_key", str(result).lower())
+
+    def test_chat_preflight_allows_loopback_frontend_origin(self):
+        self.assertIn("http://127.0.0.1:3000", settings.cors_origin_list)
+        self.assertIn("http://localhost:3000", settings.cors_origin_list)
 
 
 if __name__ == "__main__":

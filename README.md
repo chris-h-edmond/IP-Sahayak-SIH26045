@@ -15,7 +15,7 @@ IP-SAKTI Sahayak is a multilingual, evidence-led assistant for preliminary quest
 
 ## Local setup
 
-Requirements: Python 3.11+, Node.js 20+, Docker Desktop, and network access for dependency and model downloads. Gemini is optional at startup but required to generate answers. OCRmyPDF and Tesseract with `eng` and `hin` are required for scanned PDFs.
+Requirements: Python 3.11+, Node.js 20+, Docker Desktop, and network access for dependency and model downloads. Groq is the default LLM provider; a valid `GROQ_API_KEY` is required for live generation. Tesseract 5 with `eng` and `hin` language data is used for page-level OCR of scanned PDFs.
 
 1. Start the single database from the repository root:
 
@@ -36,7 +36,7 @@ Requirements: Python 3.11+, Node.js 20+, Docker Desktop, and network access for 
    uvicorn app.main:app --reload
    ```
 
-   Set `GEMINI_API_KEY` in `backend/.env` to enable generation. The embedding model downloads on first ingestion/query and requires substantial disk and memory. Model cache is kept outside Git.
+   Set `GROQ_API_KEY` in `backend/.env` to enable Groq generation (default model: `openai/gpt-oss-20b`). Set `LLM_PROVIDER=gemini` only when using the optional Gemini provider. The embedding model downloads on first ingestion/query and requires substantial disk and memory. Model cache is kept outside Git.
 
 3. In another terminal:
 
@@ -60,7 +60,7 @@ Requirements: Python 3.11+, Node.js 20+, Docker Desktop, and network access for 
 
 ## Current status
 
-The application structure and main flows are implemented, but the source corpus is not yet ready for legal answering. Text extraction and OCR have not been completed; metadata is unverified; the evaluation CSV is a draft; and the database/model services could not be started in the current environment. The API is designed to abstain when the index is empty or sources remain unverified. See [`docs/corpus/corpus_status.md`](docs/corpus/corpus_status.md) and the generated [`data/processed/audit/corpus_gaps.md`](data/processed/audit/corpus_gaps.md).
+The local PostgreSQL/pgvector index contains 42 documents and 7,881 chunks. The project owner confirmed official-source provenance and content for all indexed documents. Five are partial because some scanned pages remain unreadable. Four duplicate files are quarantined and one malformed WIPO-named PDF is excluded. Three FSSAI source PDFs remain missing because the official host returned HTTP 502 during download. See [`docs/corpus/corpus_status.md`](docs/corpus/corpus_status.md) and [`data/processed/audit/corpus_gaps.md`](data/processed/audit/corpus_gaps.md).
 
 No test or evaluation score is claimed unless recorded in the current handoff. See [`docs/development/setup.md`](docs/development/setup.md) for system-specific limitations.
 
